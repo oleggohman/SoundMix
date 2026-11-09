@@ -62,8 +62,12 @@ File > Check for Updates…
 TXT
 
 echo "==> Creating $DMG"
+# LZFSE (ULFO), not zlib (UDZO): on macOS 27.2, hdiutil writes UDZO images of
+# this payload that fail verify and cannot be attached, while ULFO and UDBZ
+# images of the same payload verify. ULFO needs macOS 10.11+, and the app
+# requires 14.
 hdiutil create -volname "SoundMix $VERSION" -srcfolder "$STAGING/payload" \
-    -format UDZO -fs HFS+ "$STAGING/installer.dmg"
+    -format ULFO -fs HFS+ "$STAGING/installer.dmg"
 hdiutil verify "$STAGING/installer.dmg"
 mv "$STAGING/installer.dmg" "$DMG"
 echo "==> Installer ready: $PWD/$DMG"
