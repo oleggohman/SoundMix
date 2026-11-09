@@ -33,6 +33,11 @@ final class AppModel: ObservableObject {
     @Published var manualGainText: String = "0"
     @Published var swapOutputs = false
 
+    /// AutoTune band limit chosen in the PEQ editor: 8...20, or 0 for Unlimited.
+    @Published var autoTuneBandLimit = 10
+    /// The limit as `AutoTune.Options.maxBands`: nil means no limit.
+    var autoTuneMaxBands: Int? { autoTuneBandLimit == 0 ? nil : autoTuneBandLimit }
+
     // LFE (edited on the working recipe)
     @Published var lfeMode: LFEMode = .off
     @Published var lfeCutoffText: String = "120"
@@ -1097,6 +1102,8 @@ final class AppModel: ObservableObject {
         var bassCrossoverText: String?
         var rearDampingText: String?
         var elevationCueText: String?
+        // Added with the AutoTune band limit; absent in older settings.
+        var autoTuneBandLimit: Int?
     }
 
     private static var settingsURL: URL {
@@ -1119,7 +1126,8 @@ final class AppModel: ObservableObject {
                        speakerSectionCollapsed: speakerSectionCollapsed,
                        foldIsBinaural: foldIsBinaural, binauralName: binauralName,
                        headRadiusText: headRadiusText, bassCrossoverText: bassCrossoverText,
-                       rearDampingText: rearDampingText, elevationCueText: elevationCueText)
+                       rearDampingText: rearDampingText, elevationCueText: elevationCueText,
+                       autoTuneBandLimit: autoTuneBandLimit)
         do {
             let data = try JSONEncoder().encode(s)
             try data.write(to: Self.settingsURL, options: .atomic)
@@ -1162,5 +1170,7 @@ final class AppModel: ObservableObject {
         bassCrossoverText = s.bassCrossoverText ?? bassCrossoverText
         rearDampingText = s.rearDampingText ?? rearDampingText
         elevationCueText = s.elevationCueText ?? elevationCueText
+        // Only 0 (Unlimited) or 8...20 is a valid choice; anything else falls back to 10.
+        autoTuneBandLimit = s.autoTuneBandLimit.flatMap { $0 == 0 || (8...20).contains($0) ? $0 : nil } ?? 10
     }
 }
