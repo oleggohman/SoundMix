@@ -1462,7 +1462,7 @@ do {
     var opts = AutoTune.Options()
     opts.maxBands = 3
     let three = AutoTune.bands(matching: measured, to: flat, sampleRate: 48_000, options: opts)
-    check(three.count >= 1 && three.count <= 3, "limit 3 gives 1...3 bands", "\(three.count)")
+    check(three.count == 3, "limit 3 gives exactly 3 bands", "\(three.count)")
     opts.maxBands = 1
     let one = AutoTune.bands(matching: measured, to: flat, sampleRate: 48_000, options: opts)
     check(one.count == 1, "limit 1 gives exactly one band", "\(one.count)")
