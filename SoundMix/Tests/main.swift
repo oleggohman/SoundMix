@@ -1405,9 +1405,8 @@ do {
     check(FrequencyResponse.average([a], name: "one")! == a, "a single curve passes through")
 }
 
-section("AutoTune flattens toward the target")
-do {
-    // A measurement with a +6 dB bump at 1 kHz and a −5 dB dip at 200 Hz.
+/// A measurement with a +6 dB bump at 1 kHz and a −5 dB dip at 200 Hz.
+func autoTuneBumpyCurve() -> FrequencyResponse {
     var lines: [String] = []
     for i in 0..<48 {
         let hz = 20.0 * pow(1000.0, Double(i) / 47)
@@ -1416,13 +1415,23 @@ do {
         if hz >= 500 { db += 6 * exp(-pow(log2(hz / 1000), 2) * 8) } // bump centred on 1 kHz
         lines.append("\(Int(hz.rounded())) \(String(format: "%.3f", db))")
     }
-    let measured = FrequencyResponse.parse(lines.joined(separator: "\n"), name: "M")!
+    return FrequencyResponse.parse(lines.joined(separator: "\n"), name: "M")!
+}
+
+/// A flat 0 dB target over the same range as the bumpy curve.
+func autoTuneFlatTarget() -> FrequencyResponse {
     var flatLines: [String] = []
     for i in 0..<48 {
         let hz = 20.0 * pow(1000.0, Double(i) / 47)
         flatLines.append("\(Int(hz.rounded())) 0")
     }
-    let flat = FrequencyResponse.parse(flatLines.joined(separator: "\n"), name: "T")!
+    return FrequencyResponse.parse(flatLines.joined(separator: "\n"), name: "T")!
+}
+
+section("AutoTune flattens toward the target")
+do {
+    let measured = autoTuneBumpyCurve()
+    let flat = autoTuneFlatTarget()
 
     let bands = AutoTune.bands(matching: measured, to: flat, sampleRate: 48_000)
     check(!bands.isEmpty, "a bumpy measurement gets bands")
@@ -1444,6 +1453,55 @@ do {
           "before \(String(format: "%.2f", before)) after \(String(format: "%.2f", after))")
     check(after < before * 0.5, "a simple bump is mostly flattened",
           "after \(String(format: "%.2f", after)) dB")
+}
+
+section("AutoTune respects the band limit")
+do {
+    let measured = autoTuneBumpyCurve()
+    let flat = autoTuneFlatTarget()
+    var opts = AutoTune.Options()
+    opts.maxBands = 3
+    let three = AutoTune.bands(matching: measured, to: flat, sampleRate: 48_000, options: opts)
+    check(three.count >= 1 && three.count <= 3, "limit 3 gives 1...3 bands", "\(three.count)")
+    opts.maxBands = 1
+    let one = AutoTune.bands(matching: measured, to: flat, sampleRate: 48_000, options: opts)
+    check(one.count == 1, "limit 1 gives exactly one band", "\(one.count)")
+    if let b = one.first {
+        check(abs(log2(b.frequency / 1000)) < 1.0 / 6, "the single band sits on the 1 kHz bump",
+              "\(b.frequency)")
+        check(b.gainDB < 0, "the single band cuts the bump", "\(b.gainDB)")
+    }
+    opts.maxBands = 0
+    let zero = AutoTune.bands(matching: measured, to: flat, sampleRate: 48_000, options: opts)
+    check(zero.count == 1, "limit 0 is treated as 1", "\(zero.count)")
+    opts.maxBands = -1
+    let negative = AutoTune.bands(matching: measured, to: flat, sampleRate: 48_000, options: opts)
+    check(negative.count == 1, "a negative limit is treated as 1", "\(negative.count)")
+}
+
+section("AutoTune unlimited is not capped at 30")
+do {
+    // On-grid zigzag: a peak or dip at every 1/6-octave step.
+    var zig: [String] = [], flatLines: [String] = []
+    for k in 0..<60 {
+        let hz = 20.0 * pow(2.0, Double(k) / 6)
+        zig.append("\(String(format: "%.3f", hz)) \(k % 2 == 0 ? 3 : -3)")
+        flatLines.append("\(String(format: "%.3f", hz)) 0")
+    }
+    let measured = FrequencyResponse.parse(zig.joined(separator: "\n"), name: "Z")!
+    let flat = FrequencyResponse.parse(flatLines.joined(separator: "\n"), name: "T")!
+    let def = AutoTune.bands(matching: measured, to: flat, sampleRate: 48_000)
+    check(def.count == 30, "default options keep the 30-band cap", "\(def.count)")
+    for limit in [8, 10, 20] {
+        var o = AutoTune.Options()
+        o.maxBands = limit
+        let n = AutoTune.bands(matching: measured, to: flat, sampleRate: 48_000, options: o).count
+        check(n == limit, "limit \(limit) gives exactly \(limit) bands", "\(n)")
+    }
+    var o = AutoTune.Options()
+    o.maxBands = nil
+    let unlimited = AutoTune.bands(matching: measured, to: flat, sampleRate: 48_000, options: o)
+    check(unlimited.count > 30, "no limit is not capped at 30", "\(unlimited.count)")
 }
 
 print("\n\(checks - failures)/\(checks) checks passed")

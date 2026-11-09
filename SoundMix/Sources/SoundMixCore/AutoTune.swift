@@ -6,7 +6,8 @@ import Foundation
 public enum AutoTune {
 
     public struct Options: Sendable {
-        public var maxBands = 30
+        /// nil = no limit. Values below 1 are treated as 1.
+        public var maxBands: Int? = 30
         /// Corrections smaller than this are not worth a filter.
         public var thresholdDB = 0.5
         /// Per-band clamp. The editor itself caps drags at ±24 dB.
@@ -51,7 +52,8 @@ public enum AutoTune {
             peaks.append((grid[i], error[i], halfWidth(around: i, error: error, grid: grid)))
         }
         peaks.sort { abs($0.db) > abs($1.db) }
-        if peaks.count > options.maxBands { peaks.removeLast(peaks.count - options.maxBands) }
+        let cap = options.maxBands.map { max(1, $0) } ?? Int.max
+        if peaks.count > cap { peaks.removeLast(peaks.count - cap) }
 
         var filters = peaks.map { peak in
             PEQFilter(frequency: peak.hz,
@@ -61,9 +63,9 @@ public enum AutoTune {
 
         // Fallback ladder: stretches of error with no peak of their own still
         // drift, so cover them every 1/3 octave while the budget lasts.
-        if filters.count < options.maxBands {
+        if filters.count < cap {
             for i in stride(from: 1, to: grid.count, by: 2) {
-                guard filters.count < options.maxBands else { break }
+                guard filters.count < cap else { break }
                 guard abs(error[i]) >= options.thresholdDB else { continue }
                 let hz = grid[i]
                 let crowded = filters.contains { abs(log2($0.frequency / hz)) < 1.0 / 3.0 }
