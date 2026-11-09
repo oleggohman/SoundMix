@@ -34,10 +34,11 @@ struct SoundMixApp: App {
                     .disabled(!model.state.isRunning)
                 Divider()
                 // ⌘S is Save everywhere on macOS: it persists the profile too,
-                // not just the engine push.
-                Button("Apply") { model.applyAndSavePEQ() }
+                // not just the engine push. While stopped it still saves the
+                // selected profile; only the engine push is skipped.
+                Button(model.state.isRunning ? "Apply" : "Save Profile") { model.applyAndSavePEQ() }
                     .keyboardShortcut("s", modifiers: [.command])
-                    .disabled(!model.state.isRunning)
+                    .disabled(!model.state.isRunning && model.selectedProfile == nil)
                 Divider()
                 Button("Rescan Audio Devices") { model.refreshDevices() }
                     .keyboardShortcut("r", modifiers: [.command, .shift])

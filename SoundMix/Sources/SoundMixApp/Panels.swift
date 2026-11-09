@@ -729,6 +729,9 @@ private struct ProfileLibraryCard: View {
             CZButton(title: "New", icon: "plus", variant: .secondary, size: .small) {
                 model.newProfile()
             }
+            CZButton(title: "Save", icon: "square.and.arrow.down",
+                     variant: .primary, size: .small,
+                     isEnabled: model.selectedProfile != nil) { model.applyAndSavePEQ() }
             CZButton(title: "Duplicate", icon: "plus.square.on.square",
                      variant: .secondary, size: .small,
                      isEnabled: model.selectedProfile != nil) { model.duplicateSelectedProfile() }

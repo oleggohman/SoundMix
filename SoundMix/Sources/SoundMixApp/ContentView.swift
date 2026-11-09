@@ -262,6 +262,11 @@ struct TransportBar: View {
                              variant: .secondary) { model.applyAndSavePEQ() }
                     CZButton(title: "Stop", icon: "stop.fill", variant: .danger) { model.stop() }
                 } else {
+                    // Saving a profile does not need the engine: Apply's
+                    // engine push is skipped while stopped, the save is not.
+                    CZButton(title: "Save", icon: "square.and.arrow.down",
+                             variant: .secondary,
+                             isEnabled: model.selectedProfile != nil) { model.applyAndSavePEQ() }
                     CZButton(title: "Start", icon: "play.fill", variant: .primary,
                              isEnabled: model.startBlockedReason == nil) { model.start() }
                 }
