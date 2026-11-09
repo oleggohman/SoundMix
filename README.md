@@ -116,7 +116,8 @@ a layout does not turn a stereo source into multichannel audio.
   brand, model, and variant. Matching L/R measurements can populate both ears.
   Accessing the online database requires a network connection.
 - **AutoTune:** generate peaking filters to bring a measurement closer to a chosen
-  target, then refine the resulting bands manually.
+  target, then refine the resulting bands manually. A Bands menu in the graphical
+  PEQ editor sets how many bands it may use (8-20 or Unlimited, default 10).
 - **Bundled targets:** preview reference curves such as Harman IE 2019, IEF
   Preference, PEQdB Diamond, and Moondrop VDSF without a network connection.
 - **Response comparison:** import measurements from AutoEQ, oratory1990,
