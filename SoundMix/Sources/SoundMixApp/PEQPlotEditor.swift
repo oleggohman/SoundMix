@@ -307,8 +307,18 @@ struct PEQPlotEditor: View {
                 }.disabled(selectedFilter == nil)
                 Button("AutoTune", systemImage: "wand.and.rays") { runAutoTune() }
                     .disabled(previewTarget == nil || model.averageMeasurement == nil)
-                    .help("Design up to 30 peaking bands that flatten the averaged measurement onto the chosen target, then write them into this stage as a draft. Reset restores what was there.")
+                    .help("Design up to the chosen number of peaking bands (Bands) that flatten the averaged measurement onto the chosen target, then write them into this stage as a draft. Reset restores what was there.")
             }
+            // Own row: three buttons already fill the inspector width.
+            Picker("Bands", selection: $model.autoTuneBandLimit) {
+                ForEach(8...20, id: \.self) { Text("\($0)").tag($0) }
+                Text("Unlimited").tag(0)
+            }
+            .pickerStyle(.menu)
+            .fixedSize()
+            .disabled(previewTarget == nil || model.averageMeasurement == nil)
+            .help("The most bands AutoTune may use. A lower number gives a simpler EQ and keeps the biggest corrections.")
+            .onChange(of: model.autoTuneBandLimit) { _, _ in model.save() }
             numberField("Preamp (dB)", value: profile.preampDB, limits: -60...24) { value in
                 edit { var p = $0.profile(stage); p.preampDB = value; $0.setProfile(p, for: stage) }
             }
@@ -533,8 +543,11 @@ struct PEQPlotEditor: View {
     private func runAutoTune() {
         guard editable, let measurement = model.averageMeasurement,
               let target = previewTarget else { return }
+        var options = AutoTune.Options()
+        options.maxBands = model.autoTuneMaxBands
         let bands = AutoTune.bands(matching: measurement, to: target,
-                                   sampleRate: rate, maxFrequency: maxFrequency)
+                                   sampleRate: rate, maxFrequency: maxFrequency,
+                                   options: options)
         guard !bands.isEmpty else {
             message = "AutoTune found nothing worth correcting — the averaged measurement already tracks the target within 0.5 dB."
             return
@@ -546,6 +559,7 @@ struct PEQPlotEditor: View {
             $0.setProfile(p, for: stage)
         }
         selected = nil
-        message = "AutoTune wrote \(bands.count) bands into \(stage.rawValue). Drag points to refine, then Apply. Reset restores the previous EQ."
+        let limitText = model.autoTuneMaxBands.map { "limit \($0)" } ?? "no limit"
+        message = "AutoTune wrote \(bands.count) bands (\(limitText)) into \(stage.rawValue). Drag points to refine, then Apply. Reset restores the previous EQ."
     }
 }
