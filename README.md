@@ -1,132 +1,146 @@
 # SoundMix
 
-SoundMix is a native macOS app that mixes multichannel audio—up to a 9.1.6
-layout—into stereo for speakers or headphones. It combines configurable downmixing,
-headroom control, a true-peak limiter, and a parametric equalizer (PEQ) with
-headphone measurements and reference target curves.
+**Native macOS app that folds multichannel audio, up to a 9.1.6 bed, into stereo
+for headphones or speakers.**
 
-SoundMix processes **already-decoded PCM audio**. It does not decode Dolby Atmos
-or other proprietary bitstreams. Your player must send multichannel PCM through
-a virtual audio device such as BlackHole:
-
-```text
-Player → BlackHole → SoundMix → Headphones or speakers
-         multichannel PCM      stereo output
-```
-
-It is a native, single-process rebuild of
-[peqdb/macos (Downmix Renderer)](https://github.com/peqdb/macos), with a graphical
-interface, device volume controls, and an interactive EQ editor.
-
-## Requirements
-
-- **macOS 14 or later.** Local builds target the build machine's architecture;
-  they are not universal binaries.
-- **A virtual loopback device**, such as
-  [BlackHole 16ch](https://existential.audio/blackhole/), to route audio from your
-  player into SoundMix.
-- **An output device with at least two channels**, such as headphones, a DAC,
-  or an audio interface.
-- **Microphone permission.** macOS requires this for audio input, including
-  virtual devices. SoundMix requests permission when you first press **Start**.
-
-Input and output must use the same sample rate. SoundMix asks the input device
-to match the output and reports an error if the device refuses.
-
-## Get started
-
-### Install or build
-
-Download a DMG from [GitHub Releases](https://github.com/oleggohman/SoundAPP/releases),
-open it, and drag **SoundMix.app** to **Applications**. Quit any running copy
-before replacing it. Releases are Developer ID signed and notarized by Apple.
-DMGs you package yourself with `build-dmg.sh` are ad-hoc signed.
-
-To build from source, you need a Swift 6 toolchain, the macOS SDK, and Python 3
-for preparing the bundled target curves. From the repository root:
-
-```bash
-cd SoundMix
-./build.sh
-open build/SoundMix.app
-```
-
-The build uses the installed toolchain and macOS utilities; it does not download
-dependencies or require an Xcode project. Each build updates the tracked
-`SoundMix/BUILD_NUMBER` file.
-
-### Updates
-
-SoundMix checks for a newer release once a day; you can also choose
-**File > Check for Updates…**. When one is available, the update window shows
-the new version and its release notes, with **Install Update**, **Skip This
-Version** and **Remind Me Later**. **Install Update** downloads the new version,
-verifies its signatures, replaces the app and relaunches it. Nothing is
-installed without your confirmation.
-
-Build 87 and older do not have this updater; their update banner only opens the
-release page. Install the first release with the updater by hand once, as above;
-later versions install from inside the app.
-
-### Set up audio
-
-1. Install BlackHole 16ch and configure its channel layout in **Audio MIDI Setup**
-   to match your source. For a 9.1.6 bed, use channels 1–16 in the order shown below.
-2. Route your player's decoded audio to BlackHole.
-3. In SoundMix's **Devices** panel, choose BlackHole as the input, your headphones
-   or speakers as the output, and the layout that matches the source.
-4. In **Downmix**, choose a matrix recipe for speakers or a binaural fold for
-   headphones. Review the headroom and limiter settings.
-5. Press **Start** and allow microphone access when prompted. Use **Monitor** to
-   check activity and **Log** to investigate errors.
-
-The canonical 16-channel input order is:
+SoundMix sits between your player and your output device. It takes decoded
+multichannel PCM from a virtual loopback device, mixes it down with a
+configurable matrix or a binaural fold, applies EQ and a true-peak limiter, and
+plays the result on any stereo device.
 
 ```text
-L, R, C, LFE, Ls, Rs, Lrs, Rrs, Lw, Rw, Ltf, Rtf, Ltm, Rtm, Ltr, Rtr
+Player ──► BlackHole 16ch ──► SoundMix ──► Headphones / speakers
+           multichannel PCM   downmix · EQ · limiter   stereo
 ```
 
-These are front left/right, centre, LFE, side left/right, rear left/right, wide
-left/right, then top front, top middle, and top rear left/right pairs. Selecting
-a layout does not turn a stereo source into multichannel audio.
+SoundMix is a native, single-process rebuild of
+[peqdb/macos (Downmix Renderer)](https://github.com/peqdb/macos), with a
+graphical interface, device volume controls, an interactive EQ editor and
+built-in updates.
+
+> **Note:** SoundMix processes PCM that is already decoded. It does not decode
+> Dolby Atmos or any other proprietary bitstream; your player must do that.
+
+![Downmix panel](Screenshots/Downmix.png)
+
+## Contents
+
+- [Features](#features)
+- [Requirements](#requirements)
+- [Install](#install)
+- [Set up audio](#set-up-audio)
+- [Updates](#updates)
+- [Screenshots](#screenshots)
+- [Build from source](#build-from-source)
+- [Tests](#tests)
+- [Packaging and releases (maintainers)](#packaging-and-releases-maintainers)
+- [Project layout](#project-layout)
+- [Thanks](#thanks) · [License](#license)
 
 ## Features
 
-### Downmix and playback
+### Downmix
 
-- **Four matrix recipes:** Original parity for comparison with Downmix Renderer,
-  Reference fold for a conventional −3 dB fold, Immersive fold with depth-weighted
-  surround levels, and Lt/Rt for a downstream surround decoder.
-- **Headroom controls:** inspect worst-case gain, uncorrelated gain, automatic
-  trim, and total applied gain before starting playback.
-- **True-peak limiter:** 4× oversampling and look-ahead help control output peaks.
+- **Input layouts:** 9.1.6, 7.1.4, 7.1.2, 7.1, 5.1.4, 5.1.2, 5.1, 4.0 quad, 3.1,
+  3.0, 2.1 and 2.0 stereo.
+- **Four matrix recipes:**
+  - *Original parity (ADC2 direct)* — matches Downmix Renderer, for comparison.
+  - *Reference fold (−3 dB)* — a conventional fold.
+  - *Immersive fold (depth-weighted)* — surround and height levels weighted by depth.
+  - *Lt/Rt (matrix-encoded)* — for a surround decoder downstream.
 - **Binaural headphone rendering:** a synthesized head-related filter bank gives
-  bed channels directional cues. It requires no downloaded HRTF dataset and does
-  not include head tracking or measured SOFA imports.
-- **Core Audio device controls:** device-loss notifications and separate input
-  and output volume sliders where supported. These sliders change the device's
-  system volume, including for other applications.
+  bed channels directional cues. No HRTF download; no head tracking or SOFA import.
+- **LFE handling:** discard, pass direct, or Butterworth low-pass.
+- **Headroom:** see worst-case gain, uncorrelated gain, automatic trim
+  (manual, peak-safe L1 or power-preserving L2) and total gain before you start.
+- **True-peak limiter:** 4× oversampled peak detection with look-ahead.
 
 ### EQ Studio
 
-- **Interactive PEQ editor:** edit Global, Speaker L, and Speaker R EQ by dragging
-  bands or entering values. Audition changes during playback; **Apply** saves them
-  to the profile. Import and export REW / Equalizer APO PEQ text.
-- **PEQdB measurement picker:** search headphone and earphone measurements by
-  brand, model, and variant. Matching L/R measurements can populate both ears.
-  Accessing the online database requires a network connection.
-- **AutoTune:** generate peaking filters to bring a measurement closer to a chosen
-  target, then refine the resulting bands manually. A Bands menu in the graphical
-  PEQ editor sets how many bands it may use (8-20 or Unlimited, default 10).
-- **Bundled targets:** preview reference curves such as Harman IE 2019, IEF
-  Preference, PEQdB Diamond, and Moondrop VDSF without a network connection.
+- **Interactive PEQ editor** for Global, Speaker L and Speaker R EQ. Drag bands
+  or type values, audition changes during playback, then **Apply** to save them
+  to the profile. Imports and exports REW / Equalizer APO PEQ text.
+- **PEQdB measurement search** by brand, model and variant. Matching L/R
+  measurements fill both ears. Needs a network connection.
+- **AutoTune** builds peaking filters that bring a measurement toward a target.
+  The **Bands** menu sets how many it may use: 8–20 or Unlimited (default 10).
+  Refine the result by hand.
+- **Bundled target curves** that work offline, among them Harman IE 2019,
+  IEF Preference 2025, PEQdB Diamond β and Moondrop VDSF.
 - **Response comparison:** import measurements from AutoEQ, oratory1990,
-  squig.link, or REW and view measured, EQ, and predicted corrected curves together.
-- **Portable profiles:** save, export, and import EQ settings with their
+  squig.link or REW and see the measured, EQ and predicted curves together.
+- **Portable profiles:** save, export and import EQ settings with their
   measurements and targets.
 
-Use measurements and targets from compatible measurement systems. A target curve
-does not convert a measurement between rigs.
+Use measurements and targets from compatible rigs. A target curve does not
+convert a measurement from one rig to another.
+
+### Devices
+
+- Core Audio input and output selection, with notices when a device disappears.
+- Input and output volume sliders where the device supports them. They change
+  the device's **system** volume, so other apps hear the change too.
+- **Monitor** panel for live levels and **Log** panel for errors.
+
+## Requirements
+
+| Need | Details |
+|---|---|
+| macOS | 14 Sonoma or later |
+| Virtual loopback device | e.g. [BlackHole 16ch](https://existential.audio/blackhole/), to carry audio from your player |
+| Output device | Anything with at least two channels: headphones, DAC, audio interface |
+| Microphone permission | macOS asks for it for any audio input, virtual devices included. SoundMix requests it on first **Start**. |
+
+Input and output must run at the same sample rate. SoundMix asks the input
+device to match the output and shows an error if the device refuses.
+
+## Install
+
+1. Download the latest DMG from
+   [GitHub Releases](https://github.com/oleggohman/SoundMix/releases).
+2. Quit SoundMix if it is running.
+3. Open the DMG and drag **SoundMix.app** to **Applications**.
+
+Release builds are Developer ID signed and notarized by Apple.
+
+## Set up audio
+
+1. Install BlackHole 16ch. In **Audio MIDI Setup**, set its channel layout to
+   match your source. For a 9.1.6 bed, use channels 1–16 in the order below.
+2. Send your player's decoded output to BlackHole.
+3. In SoundMix **Devices**, pick BlackHole as input, your headphones or speakers
+   as output, and the layout that matches the source.
+4. In **Downmix**, pick a matrix recipe for speakers or the binaural fold for
+   headphones. Check the headroom and limiter settings.
+5. Press **Start** and allow microphone access when asked.
+
+Canonical 16-channel input order:
+
+```text
+ 1  L     Front Left            9  Lw    Wide Left
+ 2  R     Front Right          10  Rw    Wide Right
+ 3  C     Centre               11  Ltf   Top Front Left
+ 4  LFE   Low-frequency        12  Rtf   Top Front Right
+ 5  Ls    Side Left            13  Ltm   Top Middle Left
+ 6  Rs    Side Right           14  Rtm   Top Middle Right
+ 7  Lrs   Rear Left            15  Ltr   Top Rear Left
+ 8  Rrs   Rear Right           16  Rtr   Top Rear Right
+```
+
+Smaller layouts use a subset of these channels. Choosing a layout does not turn
+a stereo source into multichannel audio.
+
+## Updates
+
+SoundMix checks for a new release once a day, or on demand with
+**File › Check for Updates…**. The update window shows the new version and its
+release notes, with **Install Update**, **Skip This Version** and
+**Remind Me Later**. **Install Update** downloads the release, verifies its
+signatures, replaces the app and relaunches it. Nothing installs without your
+confirmation.
+
+Builds 87 and older have no updater; their banner only opens the release page.
+Install a newer release by hand once; later updates install from inside the app.
 
 ## Screenshots
 
@@ -140,78 +154,102 @@ does not convert a measurement between rigs.
 
 | PEQdB measurement search | Monitor |
 |---|---|
-| ![PEQdB measurement search and results](Screenshots/PEQdbSearch.png) | ![Monitor panel](Screenshots/Monitor.png) |
+| ![PEQdB measurement search](Screenshots/PEQdbSearch.png) | ![Monitor panel](Screenshots/Monitor.png) |
 
-## Development and packaging
+## Build from source
 
-Run these commands from `SoundMix/`:
+You need a Swift 6 toolchain (Xcode or Command Line Tools), the macOS SDK and
+Python 3 (used to prepare the bundled target curves).
+
+```bash
+cd SoundMix
+./build.sh
+open build/SoundMix.app
+```
+
+`build.sh` calls `swiftc` directly: no Xcode project, no package manager, no
+network. Sparkle is vendored in `SoundMix/Vendor/Sparkle/`. The app is built for
+the build machine's architecture, not as a universal binary.
+
+Each build increments the tracked `SoundMix/BUILD_NUMBER` file. The marketing
+version lives in `SoundMix/VERSION`.
+
+## Tests
+
+Run from `SoundMix/`:
 
 ```bash
 ./run-tests.sh                # DSP checks
-./run-offline-tests.sh        # File-render and clock-drift checks
+./run-offline-tests.sh        # File rendering and clock-drift checks
 ./run-realtime-tests.sh       # Concurrency and resampling checks
-./run-device-volume-tests.sh  # Mocked volume writes; real-device reads only
+./run-device-volume-tests.sh  # Mocked volume writes; reads real devices only
 ```
 
-The automated checks do not replace listening tests on your intended devices.
-Offline file rendering is used for testing; it is not available in the app UI.
+The automated checks do not replace listening tests on your own devices.
+Offline file rendering exists for testing only; the app UI does not offer it.
 
-To build and package a local installer:
+## Packaging and releases (maintainers)
+
+### Local DMG
 
 ```bash
-./build-dmg.sh
+cd SoundMix
+./build-dmg.sh               # build, then package
+./build-dmg.sh --skip-build  # package the app already in build/
 ```
 
-The installer is written to
-`SoundMix/dist/SoundMix-<version>-build-<number>.dmg` (relative to the repository
-root). To package an app you have already built, use `./build-dmg.sh --skip-build`.
-The script checks its version and build number and refuses to overwrite an
-existing DMG.
+The DMG is written to `SoundMix/dist/SoundMix-<version>-build-<number>.dmg`.
+The script checks the version and build number, refuses to overwrite an
+existing DMG, and creates the local annotated tag `v<version>-build-<number>`
+if it is missing. Make sure that tag points at the commit you built.
 
-Packaging is local by default. The script creates the local annotated tag
-`v<version>-build-<number>` if it does not exist; ensure it identifies the
-source commit used for the app before publishing. Setting `UPLOAD_RELEASE=1`
-also invokes `gh release create --draft` to upload the DMG; it requires an
-authenticated GitHub CLI. The release is always a draft because it carries no
-`appcast.xml`: published as the latest release, it would make every installed
-copy's update check fail. Attach `appcast.xml` (see below) before publishing.
+DMGs packaged locally are ad-hoc signed. With `UPLOAD_RELEASE=1` the script
+also runs `gh release create --draft` (needs an authenticated GitHub CLI). The
+release stays a draft because it has no `appcast.xml` yet: published as the
+latest release without one, it would break every installed copy's update check.
 
-### Signing updates (maintainers)
+### Signing updates
 
-Updates use [Sparkle](https://sparkle-project.org), vendored in
-`SoundMix/Vendor/Sparkle/`. Every update is signed with an EdDSA key whose
+Updates use [Sparkle](https://sparkle-project.org) with an EdDSA key whose
 public half is built into the app.
 
-- **Once:** from `SoundMix/`, run `Vendor/Sparkle/bin/generate_keys`. It stores
-  the private key in your login Keychain and prints the public key; put that
-  in `Resources/Info.plist` as `SUPublicEDKey`. Back up the private key with
-  `Vendor/Sparkle/bin/generate_keys -x <file>` and keep the file outside the
-  repository: if the key is lost, installed copies cannot verify any later
+- **Once:** from `SoundMix/`, run `Vendor/Sparkle/bin/generate_keys`. It keeps
+  the private key in your login Keychain and prints the public key; put it in
+  `Resources/Info.plist` as `SUPublicEDKey`. Back up the private key with
+  `Vendor/Sparkle/bin/generate_keys -x <file>` and store the file outside the
+  repository. If the key is lost, installed copies cannot verify any later
   update. `build-dmg.sh` refuses to package an app without the public key.
-- **Each release:** `build.sh` signs with `--timestamp=none` and is not
-  notarizable by itself. Re-sign the app with a secure timestamp
-  (`codesign --timestamp`), then notarize and staple the DMG (stapling changes
-  its bytes), and run `./make-appcast.sh dist/SoundMix-<version>-build-<n>.dmg <notes.md>`.
-  It checks that the Keychain key matches the app's `SUPublicEDKey`, signs the
-  DMG with it, writes `dist/appcast.xml` and checks
-  the signature. Upload `appcast.xml` to the same GitHub release as the DMG;
-  the app reads the feed from the latest release.
+- **Each release:**
+  1. `build.sh` signs with `--timestamp=none`, which is not notarizable.
+     Re-sign the app with a secure timestamp (`codesign --timestamp`).
+  2. Notarize and staple the DMG. Stapling changes its bytes, so do it before
+     the next step.
+  3. Run `./make-appcast.sh dist/SoundMix-<version>-build-<n>.dmg <notes.md>`.
+     It checks that the Keychain key matches the app's `SUPublicEDKey`, signs
+     the DMG, writes `dist/appcast.xml` and verifies the signature.
+  4. Upload the DMG and `appcast.xml` to the same GitHub release, then publish
+     it. The app reads the feed from the latest release.
 
-## Project layout and further reading
+## Project layout
 
 | Path | Contents |
 |---|---|
-| [`SoundMix/README.md`](SoundMix/README.md) | Detailed EQ usage, DSP architecture, versioning, and comparison with Downmix Renderer. |
-| [`SoundMix/Sources/`](SoundMix/Sources/) | DSP core, Core Audio engine, and SwiftUI interface. |
-| [`SoundMix/Resources/SoundMix.help/`](SoundMix/Resources/SoundMix.help/) | Bundled user guide. |
-| [`Targets/`](Targets/) | Source target curves, synchronized into the app resources during builds. |
-| [`SoundMix/VERIFICATION.md`](SoundMix/VERIFICATION.md) | Recorded live-audio measurements and their test conditions. |
-| [`SECURITY.md`](SECURITY.md) | Security policy and reporting guidance. |
+| [`SoundMix/Sources/SoundMixCore/`](SoundMix/Sources/SoundMixCore/) | DSP: matrices, binaural fold, biquads, limiter, AutoTune, PEQ parsing, metering |
+| [`SoundMix/Sources/SoundMixEngine/`](SoundMix/Sources/SoundMixEngine/) | Core Audio engine, devices, volume, ring buffer, offline renderer |
+| [`SoundMix/Sources/SoundMixApp/`](SoundMix/Sources/SoundMixApp/) | SwiftUI interface and app model |
+| [`SoundMix/Tests/`](SoundMix/Tests/) | Test runners used by the `run-*-tests.sh` scripts |
+| [`SoundMix/Resources/SoundMix.help/`](SoundMix/Resources/SoundMix.help/) | Bundled user guide |
+| [`SoundMix/Vendor/Sparkle/`](SoundMix/Vendor/Sparkle/) | Vendored Sparkle framework and tools |
+| [`Targets/`](Targets/) | Source target curves, copied into the app at build time |
+| [`SoundMix/README.md`](SoundMix/README.md) | EQ usage in depth, DSP architecture, versioning, comparison with Downmix Renderer |
+| [`SoundMix/VERIFICATION.md`](SoundMix/VERIFICATION.md) | Recorded live-audio measurements and test conditions |
+| [`SECURITY.md`](SECURITY.md) | Security policy and how to report a problem |
 
 ## Thanks
 
 - [peqdb/macos](https://github.com/peqdb/macos) — the original Downmix Renderer.
-- [PEQdB](https://peqdb.com) — the headphone and earphone measurement database.
+- [PEQdB](https://peqdb.com) — headphone and earphone measurement database.
+- [Sparkle](https://sparkle-project.org) — the update framework.
 
 ## License
 
